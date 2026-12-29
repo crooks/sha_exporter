@@ -1,101 +1,68 @@
 package main
 
 import (
-	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/Masterminds/log-go"
+
+	"gitlab/sha_exporter/config"
 )
 
+// groupFieldCount is the number of colon separated fields in an /etc/group entry.
+const groupFieldCount = 4
+
 type etcGroupEntry struct {
-	name     string
-	password string
-	gid      string
-	users    string
-	conforms bool
+	name  string
+	gid   string
+	users string
 }
 
-func findGroups(groupFileName string) (countSuccess, countFail int, err error) {
-	groupFile, err := os.Open(groupFileName)
+// readGroups returns the entries in groupFileName that are named in wanted, in
+// the order they appear in the file.
+func readGroups(groupFileName string, wanted map[string]config.GroupMetric) ([]*etcGroupEntry, error) {
+	content, err := os.ReadFile(groupFileName)
 	if err != nil {
-		return
+		return nil, err
 	}
-	defer groupFile.Close()
-	scanner := bufio.NewScanner(groupFile)
-	for scanner.Scan() {
-		line := scanner.Text()
-		groupFields := strings.Split(line, ":")
-		// Test if config contains an entry for this group.  If it does, assign the expected hash.
-		cfgGroup, ok := cfg.Groups[groupFields[0]]
-		// If there isn't a dictionary entry in cfg.Groups for this line in the file, move on.
-		if !ok {
-			log.Tracef("Unwanted group \"%s\".  Continuing", groupFields[0])
+	var groups []*etcGroupEntry
+	for _, line := range strings.Split(string(content), "\n") {
+		fields := strings.Split(strings.TrimSuffix(line, "\r"), ":")
+		if _, ok := wanted[fields[0]]; !ok {
+			log.Tracef("Unwanted group \"%s\".  Continuing", fields[0])
 			continue
 		}
-		group := initGroup(groupFields)
-		// fileSha is the SHA hash of the group line in /etc/group
-		fileSha := group.usersHash()
-		// If the SHA hash defined in the configuration matches the hash
-		// generated from the users in the group file, set conforms to true.
-		group.conforms = cfgGroup.Hash == fileSha
-		if group.conforms {
-			log.Tracef("Hash collision for %s: %s", groupFields[0], fileSha)
-			countSuccess++
-		} else {
-			log.Debugf("No hash collision for %s: Expected=%s, Got=%s", groupFields[0], cfgGroup.Hash, fileSha)
-			countFail++
+		if len(fields) < groupFieldCount {
+			log.Warnf("Ignoring malformed entry for group %s in %s", fields[0], groupFileName)
+			continue
 		}
-
-		prom.groupSHA.WithLabelValues(group.name, group.gid).Set(bool2Float(group.conforms))
-		prom.groupUsers.WithLabelValues(group.name, group.gid).Set(group.countUsers())
+		groups = append(groups, initGroup(fields))
 	}
-	return
+	return groups, nil
 }
 
-// debugGroups prints the sorted group members and the associated hash
-func debugGroups(groupFileName string) (err error) {
-	groupFile, err := os.Open(groupFileName)
-	if err != nil {
-		return
-	}
-	defer groupFile.Close()
-	scanner := bufio.NewScanner(groupFile)
-	for scanner.Scan() {
-		line := scanner.Text()
-		groupFields := strings.Split(line, ":")
-		// Test if config contains an entry for this group.  If it does, assign the expected hash.
-		_, ok := cfg.Groups[groupFields[0]]
-		// If there isn't a dictionary entry in cfg.Groups for this line in the file, move on.
-		if ok {
-			group := initGroup(groupFields)
-			group.debug()
-		}
-	}
-	return
-}
-
+// initGroup creates an entry from the (at least groupFieldCount) fields of a group file line.
 func initGroup(groupFields []string) *etcGroupEntry {
 	return &etcGroupEntry{
-		name:     groupFields[0],
-		password: groupFields[1],
-		gid:      groupFields[2],
-		users:    groupFields[3],
+		name:  groupFields[0],
+		gid:   groupFields[2],
+		users: groupFields[3],
 	}
 }
 
-// debug prints the sorted users string and the associated hash
-func (group *etcGroupEntry) debug() {
-    fmt.Printf("%s:-\n", group.name)
-	fmt.Printf("  %s\n", group.sortUsers())
-	fmt.Printf("  %s\n", group.usersHash())
+// debug writes the sorted users string and the associated hash
+func (group *etcGroupEntry) debug(w io.Writer) {
+	fmt.Fprintf(w, "%s:-\n", group.name)
+	fmt.Fprintf(w, "  %s\n", group.sortUsers())
+	fmt.Fprintf(w, "  %s\n", group.usersHash())
 }
 
-// Take a users string E.g. "user3,user1,user2" and return "user1,user2,user3"
+// sortUsers takes a users string E.g. "user3,user1,user2" and returns "user1,user2,user3"
 func (group *etcGroupEntry) sortUsers() string {
 	users := strings.Split(group.users, ",")
 	slices.Sort(users)
@@ -103,12 +70,16 @@ func (group *etcGroupEntry) sortUsers() string {
 }
 
 func (group *etcGroupEntry) countUsers() float64 {
+	// Splitting an empty string returns a single, empty, element.
+	if group.users == "" {
+		return 0
+	}
 	users := strings.Split(group.users, ",")
 	return float64(len(users))
 }
 
+// usersHash returns the hex encoded SHA-256 of the sorted users string.
 func (group *etcGroupEntry) usersHash() string {
-	h := sha256.New()
-	h.Write([]byte(group.sortUsers()))
-	return hex.EncodeToString(h.Sum(nil))
+	h := sha256.Sum256([]byte(group.sortUsers()))
+	return hex.EncodeToString(h[:])
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -65,5 +66,31 @@ func TestFlags(t *testing.T) {
 	}
 	if f.Debug {
 		t.Fatal("Unexpected debug flag: Expected=false, Got=true")
+	}
+}
+
+func TestAPIConfig(t *testing.T) {
+	tests := []struct {
+		yaml    string
+		wantErr bool
+	}{
+		{"groupfile: /etc/group", false},
+		{"api: {url: 'https://hashes.example.com/v1/hashes'}", false},
+		{"api: {url: 'hashes.example.com'}", true},
+		{"api: {url: 'file:///etc/hashes'}", true},
+		{"api: {url: 'https://hashes.example.com', timeout: -1}", true},
+	}
+	for _, tt := range tests {
+		path := filepath.Join(t.TempDir(), "cfg.yml")
+		if err := os.WriteFile(path, []byte(tt.yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := ParseConfig(path)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("%s: wantErr=%t, Got=%v", tt.yaml, tt.wantErr, err)
+		}
+		if err == nil && cfg.API.Timeout != 10 {
+			t.Errorf("%s: Unexpected default timeout: %d", tt.yaml, cfg.API.Timeout)
+		}
 	}
 }

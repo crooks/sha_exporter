@@ -35,6 +35,11 @@ files:
 groupfile: /etc/group
 scrape_interval: 120
 
+api:
+  url: https://hashes.example.com/v1/hashes
+  token_file: /etc/prometheus/sha_exporter.token
+  timeout: 10
+
 exporter:
   address: 0.0.0.0
   port: 9773
@@ -43,6 +48,31 @@ logging:
   journal: false
   level: debug
 ```
+
+## Fetching hashes from a central API
+If `api.url` is defined, the exporter also fetches hashes from that URL, once per `scrape_interval`.  The API must respond to a `GET` request with a `200` status and JSON in the same layout as the `groups` and `files` sections of the config file:
+```
+{
+  "groups": {
+    "wheel": {"hash": "4cb48f0f2d2401f605cc9ba480fa238901224b017d5f89755d7fc9b0cc90f0f8"}
+  },
+  "files": {
+    "sshdcfg": {
+      "path": "/etc/ssh/sshd_config",
+      "hash": "3055540351c2f0e6ce1c4bf1a63315dda30a646bbcc9e6c12ab9cddbaecf59de"
+    }
+  }
+}
+```
+* `token_file` is optional.  If defined, the file's content is sent as an `Authorization: Bearer` header.  It's read on each request so the token can be changed without restarting the exporter.
+* `timeout` is in seconds and defaults to 10.
+* Hashes from the API are combined with any in the config file.  If the same name is defined in both, the config file takes precedence.
+* If a request fails, or the response contains an invalid entry, the last good response remains in use.  It isn't stored on disk so, following a restart, only the hashes in the config file are checked until the API is available.
+* File paths must be absolute.
+
+Two additional metrics are exported when an API is configured.  It's a good idea to alert on them:
+* `sha_api_up`: 1 if the last request succeeded, otherwise 0.
+* `sha_api_last_success_timestamp_seconds`: The time of the last successful request.
 
 ## Generating SHA-256 hashes
 Each file or group defined in the config file requires an associated [SHA-256](https://en.wikipedia.org/wiki/SHA-2) hash.  There are many ways to generate such a hash depending on your operating system.  On Linux, the `sha256sum` is a convenient option.

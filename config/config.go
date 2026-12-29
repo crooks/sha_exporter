@@ -1,7 +1,10 @@
 package config
 
 import (
+	"errors"
 	"flag"
+	"fmt"
+	"net/url"
 	"os"
 
 	"gopkg.in/yaml.v3"
@@ -14,13 +17,26 @@ type Flags struct {
 	Hashes bool
 }
 
+// GroupMetric is the expected state of a group.  Hash is the hex encoded
+// SHA-256 of its sorted, comma separated, members.
 type GroupMetric struct {
-	Hash string `yaml:"hash"`
+	Hash string `yaml:"hash" json:"hash"`
 }
 
+// FileMetric is the expected state of a file.
 type FileMetric struct {
-	Path string `yaml:"path"`
-	Hash string `yaml:"hash"`
+	Path string `yaml:"path" json:"path"`
+	Hash string `yaml:"hash" json:"hash"`
+}
+
+// API defines an optional central source of file and group hashes.
+type API struct {
+	// URL returns the hashes as JSON.  If it's empty, only local hashes are used.
+	URL string `yaml:"url"`
+	// TokenFile is an optional file containing a bearer token.
+	TokenFile string `yaml:"token_file"`
+	// Timeout for each request, in seconds.
+	Timeout int `yaml:"timeout"`
 }
 
 // Config contains all the configuration settings
@@ -30,6 +46,7 @@ type Config struct {
 	GroupFile      string                 `yaml:"groupfile"`
 	Files          map[string]FileMetric  `yaml:"files"`
 	ScrapeInterval int                    `yaml:"scrape_interval"`
+	API            API                    `yaml:"api"`
 	Exporter       struct {
 		Address string `yaml:"address"`
 		Port    int    `yaml:"port"`
@@ -69,15 +86,38 @@ func ParseConfig(filename string) (*Config, error) {
 	if config.Logging.LevelStr == "" {
 		config.Logging.LevelStr = "info"
 	}
+	if config.API.Timeout == 0 {
+		config.API.Timeout = 10
+	}
+	if err := config.API.validate(); err != nil {
+		return nil, fmt.Errorf("invalid api config: %w", err)
+	}
 	return config, nil
 }
 
-// parseFlags processes arguments passed on the command line in the format
+func (a API) validate() error {
+	if a.Timeout < 0 {
+		return errors.New("timeout must not be negative")
+	}
+	if a.URL == "" {
+		return nil
+	}
+	u, err := url.Parse(a.URL)
+	if err != nil {
+		return err
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("%q is not an http or https URL", a.URL)
+	}
+	return nil
+}
+
+// ParseFlags processes arguments passed on the command line in the format
 // standard format: --foo=bar
 func ParseFlags() *Flags {
 	f := new(Flags)
 	flag.StringVar(&f.Config, "config", "examples/sha_exporter.yml", "Path to sha_exporter configuration file")
-	flag.BoolVar(&f.Debug, "debug", false, "Expand logging with Debug level messaging and format")
+	flag.BoolVar(&f.Debug, "debug", false, "Log at Debug level, overriding a less verbose level in the config file")
 	flag.BoolVar(&f.Hashes, "hashes", false, "Print hash details for each group and then exit")
 	flag.Parse()
 	return f
