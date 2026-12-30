@@ -46,6 +46,18 @@ func readGroups(groupFileName string, wanted map[string]config.GroupMetric) ([]*
 	return groups, nil
 }
 
+// groupHash returns the hash of the members of a single group in groupFileName.
+func groupHash(groupFileName, name string) (string, error) {
+	groups, err := readGroups(groupFileName, map[string]config.GroupMetric{name: {}})
+	if err != nil {
+		return "", err
+	}
+	if len(groups) == 0 {
+		return "", fmt.Errorf("group %q not found in %s", name, groupFileName)
+	}
+	return groups[0].usersHash(), nil
+}
+
 // initGroup creates an entry from the (at least groupFieldCount) fields of a group file line.
 func initGroup(groupFields []string) *etcGroupEntry {
 	return &etcGroupEntry{

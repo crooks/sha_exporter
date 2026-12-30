@@ -15,6 +15,10 @@ type Flags struct {
 	Config string
 	Debug  bool
 	Hashes bool
+	// File is the path of a single file to hash.
+	File string
+	// Group is the name of a single group to hash.
+	Group string
 }
 
 // GroupMetric is the expected state of a group.  Hash is the hex encoded
@@ -112,6 +116,18 @@ func (a API) validate() error {
 	return nil
 }
 
+// nonEmpty returns a flag parser that stores a string in dst.  Empty values are
+// rejected, as they'd otherwise be indistinguishable from the flag not being set.
+func nonEmpty(dst *string) func(string) error {
+	return func(s string) error {
+		if s == "" {
+			return errors.New("value must not be empty")
+		}
+		*dst = s
+		return nil
+	}
+}
+
 // ParseFlags processes arguments passed on the command line in the format
 // standard format: --foo=bar
 func ParseFlags() *Flags {
@@ -119,6 +135,8 @@ func ParseFlags() *Flags {
 	flag.StringVar(&f.Config, "config", "examples/sha_exporter.yml", "Path to sha_exporter configuration file")
 	flag.BoolVar(&f.Debug, "debug", false, "Log at Debug level, overriding a less verbose level in the config file")
 	flag.BoolVar(&f.Hashes, "hashes", false, "Print hash details for each group and then exit")
+	flag.Func("file", "Print the hash of the file at this `path` and then exit", nonEmpty(&f.File))
+	flag.Func("group", "Print the hash of the members of the group with this `name` and then exit", nonEmpty(&f.Group))
 	flag.Parse()
 	return f
 }

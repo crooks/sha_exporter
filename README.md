@@ -75,7 +75,13 @@ Two additional metrics are exported when an API is configured.  It's a good idea
 * `sha_api_last_success_timestamp_seconds`: The time of the last successful request.
 
 ## Generating SHA-256 hashes
-Each file or group defined in the config file requires an associated [SHA-256](https://en.wikipedia.org/wiki/SHA-2) hash.  There are many ways to generate such a hash depending on your operating system.  On Linux, the `sha256sum` is a convenient option.
+Each file or group defined in the config file requires an associated [SHA-256](https://en.wikipedia.org/wiki/SHA-2) hash.  The exporter can generate them, printing just the hash and then exiting:
+* To generate a file hash: `sha_exporter --file /etc/ssh/sshd_config`
+* To generate the hash of a group's current members: `sha_exporter --config /etc/prometheus/sha_exporter.yml --group wheel`
+
+The group is read from the `groupfile` defined in the config file (`/etc/group` by default).  It doesn't need to be listed in the `groups` section.  No config file is needed for `--file`.
+
+There are many other ways to generate such a hash depending on your operating system.  On Linux, the `sha256sum` is a convenient option.
 * To generate a file hash: `sha256sum <filename>`
 * To generate the hash of a string (like the users in a group): `echo -n "user1,user2,user3" | sha256sum`
 

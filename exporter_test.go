@@ -207,3 +207,17 @@ func TestInitLoggingDebug(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupHash(t *testing.T) {
+	path := writeFile(t, "group", "group1:x:4:user2,user3,user1\ngroup2:x:5:\n")
+	got, err := groupHash(path, "group1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != usersSHA {
+		t.Errorf("Unexpected group hash: Expected=%s, Got=%s", usersSHA, got)
+	}
+	if _, err := groupHash(path, "missing"); err == nil {
+		t.Error("Expected an error for a group that doesn't exist")
+	}
+}

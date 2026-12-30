@@ -54,10 +54,35 @@ func newHandler() http.Handler {
 
 func main() {
 	flags := config.ParseFlags()
+	if flags.File != "" && flags.Group != "" {
+		log.Fatal("--file and --group cannot be used together")
+	}
+
+	// Hashing a single file doesn't require any configuration.
+	if flags.File != "" {
+		hash, err := fileHash(flags.File)
+		if err != nil {
+			log.Fatalf("Unable to hash file: %v", err)
+		}
+		fmt.Println(hash)
+		return
+	}
+
 	cfg, err := config.ParseConfig(flags.Config)
 	if err != nil {
 		log.Fatalf("Unable to parse config file: %v", err)
 	}
+
+	// This precedes initLogging so that errors go to the terminal, not the journal.
+	if flags.Group != "" {
+		hash, err := groupHash(cfg.GroupFile, flags.Group)
+		if err != nil {
+			log.Fatalf("Unable to hash group: %v", err)
+		}
+		fmt.Println(hash)
+		return
+	}
+
 	if err := initLogging(cfg, flags.Debug); err != nil {
 		log.Fatalf("unable to set log level: %v", err)
 	}
