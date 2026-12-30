@@ -49,6 +49,18 @@ logging:
   level: debug
 ```
 
+### Multiple hashes for a file
+A file can have more than one acceptable hash, such as while a new version is being rolled out.  List them under `hashes`:
+```
+files:
+  sshdcfg:
+    path: /etc/ssh/sshd_config
+    hashes:
+      - 3055540351c2f0e6ce1c4bf1a63315dda30a646bbcc9e6c12ab9cddbaecf59de
+      - 12b9dfefc0256e99716a1bb23f21bd3c8ce30970b880948de4d83a41bb475db3
+```
+`sha_file_conforms` is 1 if the file matches any of them.  `hash` and `hashes` can be used together, in which case a match with either is sufficient.  Groups only support a single `hash`.
+
 ## Fetching hashes from a central API
 If `api.url` is defined, the exporter also fetches hashes from that URL, once per `scrape_interval`.  The API must respond to a `GET` request with a `200` status and JSON in the same layout as the `groups` and `files` sections of the config file:
 ```
@@ -66,9 +78,10 @@ If `api.url` is defined, the exporter also fetches hashes from that URL, once pe
 ```
 * `token_file` is optional.  If defined, the file's content is sent as an `Authorization: Bearer` header.  It's read on each request so the token can be changed without restarting the exporter.
 * `timeout` is in seconds and defaults to 10.
-* Hashes from the API are combined with any in the config file.  If the same name is defined in both, the config file takes precedence.
+* Hashes from the API are combined with any in the config file.  If the same name is defined in both, the config file takes precedence.  The whole entry is replaced; the hashes from each are not combined.
 * If a request fails, or the response contains an invalid entry, the last good response remains in use.  It isn't stored on disk so, following a restart, only the hashes in the config file are checked until the API is available.
 * File paths must be absolute.
+* Files can have multiple `hashes`, as in the config file: `{"path": "/etc/ssh/sshd_config", "hashes": ["3055...", "12b9..."]}`.  Older versions of the exporter ignore `hashes` and reject any response where a file has no `hash`, so provide both until every host is upgraded.
 
 Two additional metrics are exported when an API is configured.  It's a good idea to alert on them:
 * `sha_api_up`: 1 if the last request succeeded, otherwise 0.

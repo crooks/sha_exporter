@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 )
@@ -27,10 +28,17 @@ type GroupMetric struct {
 	Hash string `yaml:"hash" json:"hash"`
 }
 
-// FileMetric is the expected state of a file.
+// FileMetric is the expected state of a file.  The file conforms if it matches
+// Hash or any of Hashes.
 type FileMetric struct {
-	Path string `yaml:"path" json:"path"`
-	Hash string `yaml:"hash" json:"hash"`
+	Path   string   `yaml:"path" json:"path"`
+	Hash   string   `yaml:"hash" json:"hash"`
+	Hashes []string `yaml:"hashes" json:"hashes"`
+}
+
+// Matches returns true if hash is one of the file's expected hashes.
+func (f FileMetric) Matches(hash string) bool {
+	return hash == f.Hash || slices.Contains(f.Hashes, hash)
 }
 
 // API defines an optional central source of file and group hashes.

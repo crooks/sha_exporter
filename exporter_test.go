@@ -127,6 +127,8 @@ func TestFetchRejectsInvalid(t *testing.T) {
 		"unrelated":     `{"error": "nope"}`,
 		"short hash":    `{"groups": {"wheel": {"hash": "abcd"}}}`,
 		"non-hex hash":  `{"groups": {"wheel": {"hash": "` + strings.Repeat("z", 64) + `"}}}`,
+		"no file hash":  `{"files": {"foo": {"path": "/etc/foo", "hashes": []}}}`,
+		"bad in hashes": `{"files": {"foo": {"path": "/etc/foo", "hash": "` + fooSHA + `", "hashes": ["abcd"]}}}`,
 		"relative path": `{"files": {"foo": {"path": "etc/foo", "hash": "` + fooSHA + `"}}}`,
 		"too large":     `{"groups": {}}` + strings.Repeat(" ", maxAPIResponse),
 	}
@@ -219,5 +221,44 @@ func TestGroupHash(t *testing.T) {
 	}
 	if _, err := groupHash(path, "missing"); err == nil {
 		t.Error("Expected an error for a group that doesn't exist")
+	}
+}
+
+func TestMultipleFileHashes(t *testing.T) {
+	foo := writeFile(t, "foo", "foo")
+	body := `{"files": {
+		"first":  {"path": "` + foo + `", "hashes": ["` + fooSHA + `", "` + usersSHA + `"]},
+		"last":   {"path": "` + foo + `", "hashes": ["` + usersSHA + `", "` + strings.ToUpper(fooSHA) + `"]},
+		"hash":   {"path": "` + foo + `", "hash": "` + fooSHA + `", "hashes": ["` + usersSHA + `"]},
+		"hashes": {"path": "` + foo + `", "hash": "` + usersSHA + `", "hashes": ["` + fooSHA + `"]},
+		"none":   {"path": "` + foo + `", "hashes": ["` + usersSHA + `"]}}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	cfgFile := writeFile(t, "cfg.yml", `
+groupfile: `+writeFile(t, "group", "")+`
+api: {url: "`+srv.URL+`"}
+files:
+  local:
+    path: `+foo+`
+    hashes:
+      - `+usersSHA+`
+      - `+fooSHA+`
+`)
+	cfg, err := config.ParseConfig(cfgFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := prometheus.NewRegistry()
+	if err := newExporter(cfg, initCollectors(reg, true)).collect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := gather(t, reg)
+	for name, want := range map[string]float64{"first": 1, "last": 1, "hash": 1, "hashes": 1, "none": 0, "local": 1} {
+		if v, ok := got["sha_file_conforms/"+name]; !ok || v != want {
+			t.Errorf("%s: Expected=%v, Got=%v (exported=%t)", name, want, v, ok)
+		}
 	}
 }

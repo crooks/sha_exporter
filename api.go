@@ -64,11 +64,21 @@ func (h hashSet) normalize() error {
 		if !filepath.IsAbs(file.Path) {
 			return fmt.Errorf("file %q: path %q is not absolute", name, file.Path)
 		}
-		hash, err := normalizeHash(file.Hash)
-		if err != nil {
-			return fmt.Errorf("file %q: %w", name, err)
+		// Either hash or hashes can be omitted, but not both.
+		if file.Hash != "" || len(file.Hashes) == 0 {
+			hash, err := normalizeHash(file.Hash)
+			if err != nil {
+				return fmt.Errorf("file %q: %w", name, err)
+			}
+			file.Hash = hash
 		}
-		file.Hash = hash
+		for i := range file.Hashes {
+			hash, err := normalizeHash(file.Hashes[i])
+			if err != nil {
+				return fmt.Errorf("file %q: %w", name, err)
+			}
+			file.Hashes[i] = hash
+		}
 		h.Files[name] = file
 	}
 	return nil

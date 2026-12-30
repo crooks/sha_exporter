@@ -63,7 +63,7 @@ func initCollectors(reg prometheus.Registerer, withAPI bool) *prometheusMetrics 
 	sha.fileSHA = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Name: addPrefix("file_conforms"),
-			Help: "Does the SHA256 of a file match the configured hash.",
+			Help: "Does the SHA256 of a file match any of its configured hashes.",
 		},
 		[]string{"name"},
 	)

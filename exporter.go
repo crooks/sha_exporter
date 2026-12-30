@@ -127,8 +127,8 @@ func (e *exporter) checkFiles(expected map[string]config.FileMetric) {
 			missing++
 			continue
 		}
-		conforms := file.Hash == got
-		log.Debugf("Processing file %s with path %s. Collision=%t", name, file.Path, conforms)
+		conforms := file.Matches(got)
+		log.Debugf("Processing file %s with path %s. Hash=%s, Collision=%t", name, file.Path, got, conforms)
 		e.prom.fileSHA.WithLabelValues(name).Set(bool2Float(conforms))
 		if conforms {
 			success++
