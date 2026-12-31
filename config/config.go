@@ -22,10 +22,17 @@ type Flags struct {
 	Group string
 }
 
-// GroupMetric is the expected state of a group.  Hash is the hex encoded
-// SHA-256 of its sorted, comma separated, members.
+// GroupMetric is the expected state of a group.  Each hash is the hex encoded
+// SHA-256 of its sorted, comma separated, members.  The group conforms if it
+// matches Hash or any of Hashes.
 type GroupMetric struct {
-	Hash string `yaml:"hash" json:"hash"`
+	Hash   string   `yaml:"hash" json:"hash"`
+	Hashes []string `yaml:"hashes" json:"hashes"`
+}
+
+// Matches returns true if hash is one of the group's expected hashes.
+func (g GroupMetric) Matches(hash string) bool {
+	return hash == g.Hash || slices.Contains(g.Hashes, hash)
 }
 
 // FileMetric is the expected state of a file.  The file conforms if it matches

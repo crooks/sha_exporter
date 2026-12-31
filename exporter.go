@@ -99,13 +99,13 @@ func (e *exporter) checkGroups(expected map[string]config.GroupMetric) error {
 	}
 	var success, fail int
 	for _, group := range groups {
-		want, got := expected[group.name].Hash, group.usersHash()
-		conforms := want == got
+		want, got := expected[group.name], group.usersHash()
+		conforms := want.Matches(got)
 		if conforms {
 			log.Tracef("Hash collision for %s: %s", group.name, got)
 			success++
 		} else {
-			log.Debugf("No hash collision for %s: Expected=%s, Got=%s", group.name, want, got)
+			log.Debugf("No hash collision for %s: Expected=%+v, Got=%s", group.name, want, got)
 			fail++
 		}
 		e.prom.groupSHA.WithLabelValues(group.name, group.gid).Set(bool2Float(conforms))

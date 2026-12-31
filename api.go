@@ -53,33 +53,42 @@ func (h hashSet) normalize() error {
 		return errors.New("neither groups nor files are defined")
 	}
 	for name, group := range h.Groups {
-		hash, err := normalizeHash(group.Hash)
-		if err != nil {
+		if err := normalizeHashes(&group.Hash, group.Hashes); err != nil {
 			return fmt.Errorf("group %q: %w", name, err)
 		}
-		group.Hash = hash
 		h.Groups[name] = group
 	}
 	for name, file := range h.Files {
 		if !filepath.IsAbs(file.Path) {
 			return fmt.Errorf("file %q: path %q is not absolute", name, file.Path)
 		}
-		// Either hash or hashes can be omitted, but not both.
-		if file.Hash != "" || len(file.Hashes) == 0 {
-			hash, err := normalizeHash(file.Hash)
-			if err != nil {
-				return fmt.Errorf("file %q: %w", name, err)
-			}
-			file.Hash = hash
-		}
-		for i := range file.Hashes {
-			hash, err := normalizeHash(file.Hashes[i])
-			if err != nil {
-				return fmt.Errorf("file %q: %w", name, err)
-			}
-			file.Hashes[i] = hash
+		if err := normalizeHashes(&file.Hash, file.Hashes); err != nil {
+			return fmt.Errorf("file %q: %w", name, err)
 		}
 		h.Files[name] = file
+	}
+	return nil
+}
+
+// normalizeHashes normalizes, in place, the hash and hashes of a single entry.
+// Either can be empty, but not both.
+func normalizeHashes(hash *string, hashes []string) error {
+	if *hash == "" && len(hashes) == 0 {
+		return errors.New("neither hash nor hashes are defined")
+	}
+	if *hash != "" {
+		normalized, err := normalizeHash(*hash)
+		if err != nil {
+			return err
+		}
+		*hash = normalized
+	}
+	for i := range hashes {
+		normalized, err := normalizeHash(hashes[i])
+		if err != nil {
+			return fmt.Errorf("hashes[%d]: %w", i, err)
+		}
+		hashes[i] = normalized
 	}
 	return nil
 }

@@ -39,7 +39,7 @@ func initCollectors(reg prometheus.Registerer, withAPI bool) *prometheusMetrics 
 	sha.groupSHA = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Name: addPrefix("group_users_conforms"),
-			Help: "Does the SHA256 hash of the users field match the configured hash.",
+			Help: "Does the SHA256 hash of the users field match any of its configured hashes.",
 		},
 		defaultGroupLabels,
 	)
