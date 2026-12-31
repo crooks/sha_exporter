@@ -280,7 +280,8 @@ func TestMultipleGroupHashes(t *testing.T) {
 	want := map[string]float64{"first": 1, "last": 1, "hash": 1, "hashes": 1, "none": 0, "local": 1}
 	var groupFile strings.Builder
 	for name := range want {
-		groupFile.WriteString(name + ":x:4:user2,user3,user1\n")
+		groupFile.WriteString(name)
+		groupFile.WriteString(":x:4:user2,user3,user1\n")
 	}
 	cfg, err := config.ParseConfig(writeFile(t, "cfg.yml", `
 groupfile: `+writeFile(t, "group", groupFile.String())+`
